@@ -141,9 +141,9 @@ object TorrentEngine {
                     "readyToPlay" to s.readyToPlay,
                     "hasMetadata" to s.hasMetadata,
                     "title" to s.title,
-                    "progressPct" to s.progressPct,
-                    "downSpeed" to s.downSpeed,
-                    "upSpeed" to s.upSpeed
+                    "progressPct" to s.progressPercent,
+                    "downSpeed" to s.downloadSpeed,
+                    "status" to s.status
                 )
             }
         } catch (e: Throwable) {

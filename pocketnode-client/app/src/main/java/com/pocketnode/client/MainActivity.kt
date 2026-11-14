@@ -13,6 +13,7 @@ import com.pocketnode.client.ui.theme.PocketNodeClientTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.pocketnode.client.data.ConnectionResolver.registerNetworkCallback(this)
         setContent {
             PocketNodeClientTheme {
                 Surface(

@@ -741,7 +741,7 @@ object ClientRepository {
                     id = it.id,
                     title = it.title,
                     source = "SANDBOX",
-                    size = it.fileSizeFormatted,
+                    size = it.sizeFormatted,
                     quality = it.formatBadge,
                     year = it.year,
                     posterUrl = it.posterUrl,

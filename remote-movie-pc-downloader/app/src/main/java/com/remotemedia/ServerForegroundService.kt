@@ -132,6 +132,10 @@ class ServerForegroundService : Service() {
         com.remotemedia.storage.ShareLinkManager.init(this)   // M2.2
         com.remotemedia.core.MediaVisibilityManager.init(this) // M4.1
         com.remotemedia.network.RelayClient.configure(null, com.remotemedia.core.PairingManager.serverId) // M3.2
+        com.remotemedia.network.TailnetStatus.start(this)
+        com.remotemedia.core.MediaThumbnailBridge.getThumbnail = { file ->
+            com.remotemedia.media.MediaThumbnailManager.getThumbnail(this, file.canonicalPath, file)
+        }
         com.remotemedia.storage.PlaybackProgressManager.init(this)
         com.remotemedia.adapters.JellyfinManager.init(this)
         HostMediaManager.init(this)

@@ -17,10 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import com.pocketnode.client.data.ConnectionResolver
 import com.pocketnode.client.data.UserRole
 import com.pocketnode.client.ui.components.RoleBadge
 import com.pocketnode.client.ui.components.TacticalHeader
@@ -200,6 +203,127 @@ private fun AppSettingsSection(
     onOpenStorageDiagnostics: () -> Unit,
     onToast: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var lanIpInput by remember { mutableStateOf(ConnectionResolver.getSavedLanIp(context)) }
+    var tailscaleInput by remember { mutableStateOf(ConnectionResolver.getSavedTailscaleHost(context)) }
+    val activeResolvedUrl by ConnectionResolver.defaultInstance.resolvedUrl.collectAsState()
+    val isResolving by ConnectionResolver.defaultInstance.isResolving.collectAsState()
+
+    // Section 0: Server Connection & Remote Access
+    SettingsGroupHeader(title = "00 // SERVER CONNECTION & REMOTE TAILSCALE")
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = ObsidianCard),
+        shape = RoundedCornerShape(10.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "CONNECTION RESOLVER PRIORITY",
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = "Probes in parallel: 1) mDNS pocketnode.local, 2) LAN IP, 3) Tailscale IP/MagicDNS. First reachable wins (2s timeout).",
+                color = TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Current Active Server
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ACTIVE SERVER ENDPOINT", color = TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                    Text(
+                        text = activeResolvedUrl ?: ConnectionResolver.defaultInstance.lastGoodUrl ?: "http://pocketnode.local:8096",
+                        color = TacticalCyan,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (activeResolvedUrl != null) TacticalGreen.copy(alpha = 0.2f) else TacticalAmber.copy(alpha = 0.2f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = if (isResolving) "PROBING" else if (activeResolvedUrl != null) "CONNECTED" else "STANDBY",
+                        color = if (activeResolvedUrl != null) TacticalGreen else TacticalAmber,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // LAN IP Input
+            OutlinedTextField(
+                value = lanIpInput,
+                onValueChange = { lanIpInput = it },
+                label = { Text("Saved LAN IP (e.g. 192.168.1.50)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = TacticalCyan,
+                    unfocusedBorderColor = BorderSubtle,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Tailscale Host Input
+            OutlinedTextField(
+                value = tailscaleInput,
+                onValueChange = { tailscaleInput = it },
+                label = { Text("Saved Tailscale IP / MagicDNS (e.g. 100.x.y.z)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = TacticalCyan,
+                    unfocusedBorderColor = BorderSubtle,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = {
+                    ConnectionResolver.saveLanIp(context, lanIpInput)
+                    ConnectionResolver.saveTailscaleHost(context, tailscaleInput)
+                    coroutineScope.launch {
+                        val winner = ConnectionResolver.resolveFromContext(context)
+                        onToast(if (winner != null) "Connected: $winner" else "No response from candidates within 2s")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = TacticalCyan),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("SAVE & RESOLVE SERVER", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
     // Section 1: Playback Engine
     SettingsGroupHeader(title = "01 // PLAYBACK ENGINE & CODECS")
     TacticalSettingToggle(

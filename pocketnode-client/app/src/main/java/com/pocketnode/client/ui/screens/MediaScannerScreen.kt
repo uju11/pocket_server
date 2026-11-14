@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -235,7 +236,7 @@ fun MediaScannerScreen() {
                             .height(42.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (isScanning) JellyfinBorder
+                                if (isScanning) SolidColor(JellyfinBorder)
                                 else Brush.horizontalGradient(listOf(NeonPurpleDark, NeonPurple))
                             )
                             .clickable(enabled = !isScanning) {

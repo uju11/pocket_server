@@ -22,6 +22,7 @@ import io.ktor.server.engine.ApplicationEngine
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.plugins.cors.routing.CORS
+import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.partialcontent.PartialContent
 import io.ktor.server.request.header
 import io.ktor.server.request.httpMethod
@@ -781,21 +782,84 @@ object JellyfinServer {
         call.respondText(gson.toJson(userObj), ContentType.Application.Json)
     }
 
+    fun isRfc1918OrLoopback(ipStr: String): Boolean {
+        if (ipStr.isBlank()) return false
+        var clean = ipStr.trim().removePrefix("/")
+        if (clean.startsWith("[") && clean.contains("]")) {
+            clean = clean.substringAfter("[").substringBefore("]")
+        } else if (clean.count { it == ':' } == 1) {
+            clean = clean.substringBefore(":")
+        }
+        val normalized = if (clean.startsWith("::ffff:", ignoreCase = true)) {
+            clean.substringAfterLast(":")
+        } else {
+            clean
+        }
+        return try {
+            val addr = java.net.InetAddress.getByName(normalized)
+            addr.isLoopbackAddress || addr.isSiteLocalAddress
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun checkRemoteCredentials(username: String, password: String): Boolean {
+        if (password.isBlank()) return false
+        if (com.remotemedia.core.UserManager.authenticate(username, password) != null) return true
+        val ctx = com.remotemedia.storage.StorageManager.getContext()
+        if (ctx != null) {
+            val prefs = ctx.getSharedPreferences("remote_media_prefs", android.content.Context.MODE_PRIVATE)
+            val adminPass = prefs.getString("admin_password_hash", "") ?: ""
+            if (adminPass.isNotBlank() && adminPass == password) return true
+            val pin = prefs.getString("tg_security_pin", "") ?: ""
+            if (pin.isNotBlank() && pin == password) return true
+        }
+        return false
+    }
+
     private suspend fun respondAuth(call: io.ktor.server.application.ApplicationCall) {
-        Logger.i(LogTag.JELLYFIN, "Client authenticating with Jellyfin server")
+        val remoteHost = call.request.origin.remoteHost
+        Logger.i(LogTag.JELLYFIN, "Client authenticating with Jellyfin server from $remoteHost")
+
+        val isLocal = isRfc1918OrLoopback(remoteHost)
         val rawUsers = JellyfinManager.getUsers()
-        val firstUser = rawUsers.firstOrNull() ?: JellyfinUser(id = dummyServerId, name = "Admin", role = "ADMIN")
+        var targetUser = rawUsers.firstOrNull() ?: JellyfinUser(id = dummyServerId, name = "Admin", role = "ADMIN")
+
+        if (!isLocal) {
+            val body = try { call.receiveText() } catch (_: Throwable) { "" }
+            val json = try { com.google.gson.JsonParser.parseString(body).asJsonObject } catch (_: Throwable) { null }
+            val username = json?.get("Username")?.asString
+                ?: json?.get("username")?.asString
+                ?: call.request.queryParameters["Username"]
+                ?: "Admin"
+            val password = json?.get("Pw")?.asString
+                ?: json?.get("Password")?.asString
+                ?: json?.get("password")?.asString
+                ?: call.request.queryParameters["Pw"]
+                ?: ""
+
+            if (!checkRemoteCredentials(username, password)) {
+                Logger.w(LogTag.JELLYFIN, "Rejecting remote auth from $remoteHost for user $username: password or PIN required")
+                call.respond(HttpStatusCode.Unauthorized, "Authentication failed: valid password or PIN required from remote addresses")
+                return
+            }
+
+            rawUsers.find { it.name.equals(username, ignoreCase = true) }?.let {
+                targetUser = it
+            }
+        }
+
         val authResponse = mapOf(
             "User" to mapOf(
-                "Name" to firstUser.name,
+                "Name" to targetUser.name,
                 "ServerId" to dummyServerId,
-                "Id" to firstUser.id,
-                "HasPassword" to false,
-                "HasConfiguredPassword" to false,
+                "Id" to targetUser.id,
+                "HasPassword" to targetUser.hasPassword,
+                "HasConfiguredPassword" to targetUser.hasPassword,
                 "HasConfiguredEasyPassword" to false,
-                "EnableAutoLogin" to true,
+                "EnableAutoLogin" to isLocal,
                 "Policy" to mapOf(
-                    "IsAdministrator" to firstUser.isAdmin,
+                    "IsAdministrator" to targetUser.isAdmin,
                     "IsHidden" to false,
                     "EnableContentDownloading" to true,
                     "EnableMediaPlayback" to true,
@@ -811,7 +875,7 @@ object JellyfinServer {
             ),
             "SessionInfo" to mapOf(
                 "Id" to "session-${System.currentTimeMillis()}",
-                "UserId" to firstUser.id,
+                "UserId" to targetUser.id,
                 "ServerId" to dummyServerId
             ),
             "AccessToken" to "pocketnode-token-" + System.currentTimeMillis(),

@@ -16,6 +16,7 @@ enum class LogTag(val displayName: String) {
     TELEGRAM("Telegram"),
     DLNA("DLNA"),
     HTTP("HTTP"),
+    NETWORK("Network"),
     STORAGE("Storage")
 }
 
@@ -54,6 +55,7 @@ object Logger {
         _logsState.value = logList.toList()
     }
 
+    fun d(tag: LogTag, message: String) = log(tag, message, LogLevel.INFO)
     fun i(tag: LogTag, message: String) = log(tag, message, LogLevel.INFO)
     fun w(tag: LogTag, message: String) = log(tag, message, LogLevel.WARN)
     fun e(tag: LogTag, message: String) = log(tag, message, LogLevel.ERROR)

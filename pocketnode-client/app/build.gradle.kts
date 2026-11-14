@@ -77,5 +77,7 @@ dependencies {
     // Coil for async image/thumbnail loading
     implementation("io.coil-kt:coil-compose:2.6.0")
 
+    testImplementation("junit:junit:4.13.2")
+
     debugImplementation(libs.androidx.ui.tooling)
 }

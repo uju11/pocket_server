@@ -40,4 +40,5 @@ dependencies {
     implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.partial.content)
     implementation(libs.ktor.server.auto.head.response)
+    testImplementation("junit:junit:4.13.2")
 }

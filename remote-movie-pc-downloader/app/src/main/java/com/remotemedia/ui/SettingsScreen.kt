@@ -1,6 +1,10 @@
 package com.remotemedia.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -16,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -28,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.remotemedia.network.TailnetStatus
 import com.remotemedia.storage.StorageManager
 import com.remotemedia.ui.theme.AccentGreen
 import com.remotemedia.ui.theme.BorderGrey
@@ -101,6 +109,125 @@ fun SettingsScreen(
                     Icon(imageVector = Icons.Default.VideoLibrary, contentDescription = null, tint = SurfaceWhite)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("🍿 Manage Jellyfin Libraries & Users", color = SurfaceWhite, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Remote Access Card (Tailscale & LAN)
+        val tailnetStatus by TailnetStatus.status.collectAsState()
+        val jPort = jellyfinPort.toIntOrNull() ?: 8096
+        val lanUrl = tailnetStatus.lanIp?.let { "http://$it:$jPort" } ?: "Not connected"
+        val tsUrl = tailnetStatus.tailscaleIp?.let { "http://$it:$jPort" } ?: "Not connected"
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(imageVector = Icons.Default.VpnKey, contentDescription = null, tint = PrimaryBlue)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "🌐 Remote Access",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextDark
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val statusText = when {
+                    tailnetStatus.connected -> "Connected (Tailscale IP: ${tailnetStatus.tailscaleIp})"
+                    tailnetStatus.installed -> "Tailscale Installed • Not Connected"
+                    else -> "Tailscale Not Installed"
+                }
+                val statusColor = if (tailnetStatus.connected) AccentGreen else TextMuted
+                Text(text = "Status: $statusText", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusColor)
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // LAN Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("LAN Jellyfin URL", fontSize = 11.sp, color = TextMuted)
+                        Text(lanUrl, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextDark)
+                    }
+                    if (tailnetStatus.lanIp != null) {
+                        IconButton(onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("LAN URL", lanUrl))
+                            Toast.makeText(context, "Copied LAN URL", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Icon(imageVector = Icons.Default.ContentCopy, contentDescription = "Copy LAN URL", tint = PrimaryBlue)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Tailscale Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tailscale Jellyfin URL", fontSize = 11.sp, color = TextMuted)
+                        Text(tsUrl, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (tailnetStatus.connected) PrimaryBlue else TextMuted)
+                    }
+                    if (tailnetStatus.connected && tailnetStatus.tailscaleIp != null) {
+                        IconButton(onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Tailscale URL", tsUrl))
+                            Toast.makeText(context, "Copied Tailscale URL", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Icon(imageVector = Icons.Default.ContentCopy, contentDescription = "Copy Tailscale URL", tint = PrimaryBlue)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (tailnetStatus.installed) {
+                    OutlinedButton(
+                        onClick = {
+                            val intent = context.packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
+                            if (intent != null) {
+                                context.startActivity(intent)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Open Tailscale App", fontSize = 12.sp, color = PrimaryBlue)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.tailscale.ipn")).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try {
+                                context.startActivity(marketIntent)
+                            } catch (_: Exception) {
+                                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.tailscale.ipn")).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(webIntent)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Get Tailscale on Play Store", fontSize = 12.sp, color = PrimaryBlue)
+                    }
                 }
             }
         }

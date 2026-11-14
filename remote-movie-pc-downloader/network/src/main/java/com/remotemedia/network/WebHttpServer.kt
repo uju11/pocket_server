@@ -24,6 +24,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.request.receiveText
+import io.ktor.server.request.uri
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondFile
@@ -614,9 +615,7 @@ object WebHttpServer {
                         val path = call.request.queryParameters["path"] ?: ""
                         val file = com.remotemedia.storage.StorageManager.resolveRelativePath(path)
                             ?: return@get call.respondText("{\"error\":\"not_found\"}", ContentType.Application.Json, HttpStatusCode.NotFound)
-                        val bytes = com.remotemedia.media.MediaThumbnailManager.getThumbnail(
-                            context = null, mediaId = file.canonicalPath, targetFile = file
-                        )
+                        val bytes = com.remotemedia.core.MediaThumbnailBridge.getThumbnail?.invoke(file) ?: ByteArray(0)
                         call.respondBytes(bytes, ContentType.Image.JPEG)
                     }
 
@@ -1141,7 +1140,7 @@ object WebHttpServer {
 
                     // ── System Health & Metrics Dashboard (M7.3) ──────────────
                     get("/api/health/metrics") {
-                        val m = com.remotemedia.core.SystemMetricsManager.currentMetrics.value
+                        val m = com.remotemedia.core.SystemMetricsManager.metricsState.value
                         val baseDir = com.remotemedia.storage.StorageManager.getBaseDir()
                         val freeStorage = baseDir.freeSpace
                         val totalStorage = baseDir.totalSpace
