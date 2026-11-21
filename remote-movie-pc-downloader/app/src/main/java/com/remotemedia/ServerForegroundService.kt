@@ -259,8 +259,29 @@ class ServerForegroundService : Service() {
             _telegramRunning.value = tgStarted
 
             // 8. Embedded Jackett Server (Port 9117)
+            JackettServer.init(this@ServerForegroundService)
             JackettServer.start(9117)
             _jackettRunning.value = true
+
+            // Wire SearchBridge so WebHttpServer /api/search can call JackettServer (A2)
+            com.remotemedia.core.SearchBridge.searchTorrents = { q ->
+                JackettServer.searchAllIndexers(q).map { r ->
+                    com.remotemedia.core.SearchBridge.SearchResult(
+                        id        = r.magnetUrl,
+                        title     = r.title,
+                        sizeBytes = r.sizeBytes,
+                        source    = "TORRENT",
+                        magnetUrl = r.magnetUrl,
+                        seeders   = r.seeders,
+                        quality   = extractQuality(r.title)
+                    )
+                }
+            }
+            com.remotemedia.core.SearchBridge.isTelegramEnabled = { _telegramRunning.value }
+            com.remotemedia.core.SearchBridge.downloadMagnet = { magnetUrl, title ->
+                TorrentEngine.downloadMagnet(magnetUrl, title.ifBlank { null })
+                magnetUrl.takeLast(16)   // stable queue id from magnet tail
+            }
 
 
             updateNotification("Server ACTIVE at http://$effectiveHost:$webPort")
@@ -799,5 +820,14 @@ class ServerForegroundService : Service() {
         fun updateWakeLock() {
             instance?.acquireLocks()
         }
+    }
+
+    // A2: extracts a quality label from a torrent title string.
+    private fun extractQuality(title: String): String? = when {
+        title.contains("2160p", ignoreCase = true) || title.contains("4K", ignoreCase = true) -> "4K"
+        title.contains("1080p", ignoreCase = true) -> "1080p"
+        title.contains("720p",  ignoreCase = true) -> "720p"
+        title.contains("480p",  ignoreCase = true) -> "480p"
+        else -> null
     }
 }

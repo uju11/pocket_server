@@ -106,6 +106,115 @@ object WebHttpServer {
                         call.respondText(gson.toJson(caps), ContentType.Application.Json)
                     }
 
+                    // ── Unified Search API (A2) ──────────────────────────────────────
+                    get("/api/search") {
+                        val q       = call.request.queryParameters["q"] ?: ""
+                        val sources = call.request.queryParameters["sources"]
+                            ?.split(",")?.map { it.trim().uppercase() }
+                            ?: listOf("TORRENT", "TELEGRAM")
+                        val quality = call.request.queryParameters["quality"]
+
+                        if (q.isBlank()) {
+                            call.respondText(
+                                gson.toJson(com.remotemedia.core.SearchBridge.SearchResponse(emptyList())),
+                                ContentType.Application.Json
+                            )
+                            return@get
+                        }
+
+                        val disabledSources = mutableListOf<String>()
+                        val slowSources     = mutableListOf<String>()
+                        val results         = mutableListOf<com.remotemedia.core.SearchBridge.SearchResult>()
+
+                        // Torrent source
+                        if ("TORRENT" in sources) {
+                            val torrentSearch = com.remotemedia.core.SearchBridge.searchTorrents
+                            if (torrentSearch != null) {
+                                try {
+                                    val raw = torrentSearch(q)
+                                    val filtered = if (quality != null && quality != "Any")
+                                        raw.filter { it.quality?.contains(quality, ignoreCase = true) == true ||
+                                            it.title.contains(quality, ignoreCase = true) }
+                                    else raw
+                                    results += filtered
+                                } catch (_: Exception) {
+                                    slowSources += "TORRENT"
+                                }
+                            } else {
+                                disabledSources += "TORRENT"
+                            }
+                        }
+
+                        // Telegram source
+                        if ("TELEGRAM" in sources) {
+                            val tgEnabled = com.remotemedia.core.SearchBridge.isTelegramEnabled?.invoke() ?: false
+                            if (!tgEnabled) {
+                                disabledSources += "TELEGRAM"
+                            } else {
+                                val tgSearch = com.remotemedia.core.SearchBridge.searchTelegram
+                                if (tgSearch != null) {
+                                    try {
+                                        results += tgSearch(q)
+                                    } catch (_: Exception) {
+                                        slowSources += "TELEGRAM"
+                                    }
+                                } else {
+                                    disabledSources += "TELEGRAM"
+                                }
+                            }
+                        }
+
+                        val response = com.remotemedia.core.SearchBridge.SearchResponse(
+                            results = results.sortedByDescending { it.seeders ?: 0 },
+                            disabledSources = disabledSources,
+                            slowSources = slowSources
+                        )
+                        call.respondText(gson.toJson(response), ContentType.Application.Json)
+                    }
+
+                    // ── Unified Download API (A2) ─────────────────────────────────────
+                    post("/api/download") {
+                        data class DownloadRequest(val id: String = "", val source: String = "TORRENT")
+                        val body = try {
+                            gson.fromJson(call.receiveText(), DownloadRequest::class.java)
+                        } catch (_: Exception) {
+                            call.respondText(
+                                "{\"error\":\"invalid body\"}",
+                                ContentType.Application.Json,
+                                HttpStatusCode.BadRequest
+                            )
+                            return@post
+                        }
+
+                        val magnetUrl = body.id  // id IS the magnet URL for TORRENT source
+                        if (magnetUrl.isBlank()) {
+                            call.respondText(
+                                "{\"error\":\"missing id\"}",
+                                ContentType.Application.Json,
+                                HttpStatusCode.BadRequest
+                            )
+                            return@post
+                        }
+
+                        val download = com.remotemedia.core.SearchBridge.downloadMagnet
+                        if (download == null) {
+                            call.respondText(
+                                "{\"error\":\"torrent engine not ready\"}",
+                                ContentType.Application.Json,
+                                HttpStatusCode.ServiceUnavailable
+                            )
+                            return@post
+                        }
+
+                        val queueId = download(magnetUrl, "")
+                        call.respondText(
+                            "{\"queueId\":\"$queueId\"}",
+                            ContentType.Application.Json,
+                            HttpStatusCode.Accepted
+                        )
+                    }
+                    // ─────────────────────────────────────────────────────────────────
+
                     // Direct File Download Endpoint
                     get("/download") {
                         val pathParam = call.request.queryParameters["path"] ?: ""
