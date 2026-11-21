@@ -1,9 +1,9 @@
 # STATE (update after every task, keep < 40 lines)
-Updated: 2026-11-14
-Phase: Phase 1 — Tailscale detection & ConnectionResolver
+Updated: 2026-11-21
+Phase: Phase A1 — Client ConnectionState flow, Tailscale onboarding, connection badge
 IN PROGRESS: none
-Last done: feat(remote): Phase 1 Tailscale detection, RFC1918 Jellyfin auth & Client ConnectionResolver
-Next: Phase 2 (Tailscale embedding / user approval)
+Last done: feat(client): Phase A1 - ConnectionState flow, Tailscale onboarding, connection badge (0ff8f50)
+Next: Phase A2 (pending user instructions)
 Blockers: S3 outcome requires 24h manual device test — fill spikes/background-survival/README.md after test
 Notes (<=10 lines, only what a fresh session must know):
 - Repo root: remote-movie-pc-downloader/ (server app, Kotlin/Android)
