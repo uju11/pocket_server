@@ -4,15 +4,22 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkRequest
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -20,6 +27,22 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
+
+enum class ConnectionVia {
+    LAN, TAILNET
+}
+
+sealed interface ConnectionState {
+    object Resolving : ConnectionState
+    data class Connected(val url: String, val via: ConnectionVia) : ConnectionState
+    object Offline : ConnectionState
+}
+
+data class Candidate(val url: String, val via: ConnectionVia)
+
+val Context.connectionDataStore: DataStore<Preferences> by preferencesDataStore(name = "pocketnode_connection_prefs")
+val KEY_DS_TAILSCALE_HOST = stringPreferencesKey("saved_tailscale_host")
+val KEY_DS_LAN_IP = stringPreferencesKey("saved_lan_ip")
 
 fun interface Prober {
     suspend fun probe(candidateUrl: String, timeoutMs: Long): Boolean
@@ -54,6 +77,7 @@ object DefaultHttpProber : Prober {
  *
  * Probes GET /System/Info/Public with 2s timeout, selects the first successful candidate,
  * caches the last good URL, and re-resolves upon network connectivity changes.
+ * Exposes StateFlow<ConnectionState> {Resolving, Connected(url, via: LAN|TAILNET), Offline}.
  */
 class ConnectionResolver(
     private val prober: Prober = DefaultHttpProber,
@@ -64,11 +88,24 @@ class ConnectionResolver(
     var lastGoodUrl: String? = null
         private set
 
+    @Volatile
+    var lastGoodVia: ConnectionVia? = null
+        private set
+
     private val _resolvedUrl = MutableStateFlow<String?>(null)
     val resolvedUrl: StateFlow<String?> = _resolvedUrl.asStateFlow()
 
+    private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Resolving)
+    val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
     private val _isResolving = MutableStateFlow(false)
     val isResolving: StateFlow<Boolean> = _isResolving.asStateFlow()
+
+    /**
+     * Note: mDNS and UDP discovery do not work over Tailscale, so never rely on discovery when connected via tailnet.
+     */
+    val canUseDiscovery: Boolean
+        get() = (connectionState.value as? ConnectionState.Connected)?.via == ConnectionVia.LAN
 
     /**
      * Builds candidate URLs in order:
@@ -80,23 +117,29 @@ class ConnectionResolver(
         savedLanIp: String? = null,
         savedTailscaleHost: String? = null,
         port: Int = 8096
-    ): List<String> {
-        val list = mutableListOf<String>()
+    ): List<String> = buildCandidateEntries(savedLanIp, savedTailscaleHost, port).map { it.url }
 
-        // 1. mDNS candidate
-        list.add(normalizeUrl("pocketnode.local", port))
+    fun buildCandidateEntries(
+        savedLanIp: String? = null,
+        savedTailscaleHost: String? = null,
+        port: Int = 8096
+    ): List<Candidate> {
+        val list = mutableListOf<Candidate>()
 
-        // 2. Saved LAN IP candidate
+        // 1. mDNS candidate (LAN)
+        list.add(Candidate(normalizeUrl("pocketnode.local", port), ConnectionVia.LAN))
+
+        // 2. Saved LAN IP candidate (LAN)
         if (!savedLanIp.isNullOrBlank()) {
-            list.add(normalizeUrl(savedLanIp, port))
+            list.add(Candidate(normalizeUrl(savedLanIp, port), ConnectionVia.LAN))
         }
 
-        // 3. Saved Tailscale candidate
+        // 3. Saved Tailscale candidate (TAILNET)
         if (!savedTailscaleHost.isNullOrBlank()) {
-            list.add(normalizeUrl(savedTailscaleHost, port))
+            list.add(Candidate(normalizeUrl(savedTailscaleHost, port), ConnectionVia.TAILNET))
         }
 
-        return list.distinct().filter { it.isNotBlank() }
+        return list.distinctBy { it.url }.filter { it.url.isNotBlank() }
     }
 
     /**
@@ -125,19 +168,41 @@ class ConnectionResolver(
     suspend fun resolve(
         candidates: List<String>,
         timeoutMs: Long = 2000L
-    ): String? = coroutineScope {
-        val valid = candidates.filter { it.isNotBlank() }
-        if (valid.isEmpty()) return@coroutineScope lastGoodUrl
+    ): String? {
+        val entries = candidates.map { url ->
+            val via = if (url.contains(".ts.net") || isTailscaleIpString(url)) ConnectionVia.TAILNET else ConnectionVia.LAN
+            Candidate(url, via)
+        }
+        val winner = resolveEntries(entries, timeoutMs)
+        return winner?.url ?: lastGoodUrl
+    }
+
+    suspend fun resolveEntries(
+        candidates: List<Candidate>,
+        timeoutMs: Long = 2000L
+    ): Candidate? = coroutineScope {
+        val valid = candidates.filter { it.url.isNotBlank() }
+        if (valid.isEmpty()) {
+            val cached = lastGoodUrl
+            if (cached != null) {
+                _connectionState.value = ConnectionState.Connected(cached, lastGoodVia ?: ConnectionVia.LAN)
+                return@coroutineScope Candidate(cached, lastGoodVia ?: ConnectionVia.LAN)
+            } else {
+                _connectionState.value = ConnectionState.Offline
+                return@coroutineScope null
+            }
+        }
 
         _isResolving.value = true
-        val deferred = CompletableDeferred<String?>()
+        _connectionState.value = ConnectionState.Resolving
+        val deferred = CompletableDeferred<Candidate?>()
         val remaining = AtomicInteger(valid.size)
 
         for (candidate in valid) {
             launch(dispatcher) {
                 val ok = try {
                     withTimeoutOrNull(timeoutMs) {
-                        prober.probe(candidate, timeoutMs)
+                        prober.probe(candidate.url, timeoutMs)
                     } ?: false
                 } catch (_: Throwable) {
                     false
@@ -157,13 +222,27 @@ class ConnectionResolver(
         _isResolving.value = false
 
         if (winner != null) {
-            lastGoodUrl = winner
-            _resolvedUrl.value = winner
+            lastGoodUrl = winner.url
+            lastGoodVia = winner.via
+            _resolvedUrl.value = winner.url
+            _connectionState.value = ConnectionState.Connected(winner.url, winner.via)
             winner
         } else {
             _resolvedUrl.value = lastGoodUrl
-            lastGoodUrl
+            _connectionState.value = ConnectionState.Offline
+            null
         }
+    }
+
+    private fun isTailscaleIpString(url: String): Boolean {
+        val host = runCatching { URI(url).host }.getOrNull() ?: url
+        val parts = host.split(".")
+        if (parts.size == 4) {
+            val b0 = parts[0].toIntOrNull()
+            val b1 = parts[1].toIntOrNull()
+            if (b0 == 100 && b1 != null && b1 in 64..127) return true
+        }
+        return false
     }
 
     companion object {
@@ -197,18 +276,32 @@ class ConnectionResolver(
                 .apply()
         }
 
+        suspend fun saveTailscaleHostDataStore(context: Context, host: String) {
+            saveTailscaleHost(context, host)
+            try {
+                context.connectionDataStore.edit { prefs ->
+                    prefs[KEY_DS_TAILSCALE_HOST] = host.trim()
+                }
+            } catch (_: Throwable) {}
+        }
+
+        fun getTailscaleHostDataStoreFlow(context: Context): Flow<String> =
+            context.connectionDataStore.data.map { prefs ->
+                prefs[KEY_DS_TAILSCALE_HOST] ?: getSavedTailscaleHost(context)
+            }
+
         /**
          * Resolves the server using preferences and updates ClientRepository base URL.
          */
         suspend fun resolveFromContext(context: Context, port: Int = 8096): String? {
             val lanIp = getSavedLanIp(context)
             val tsHost = getSavedTailscaleHost(context)
-            val candidates = defaultInstance.buildCandidates(lanIp, tsHost, port)
-            val resolved = defaultInstance.resolve(candidates, timeoutMs = 2000L)
-            if (resolved != null) {
-                ClientRepository.serverBaseUrl = resolved
+            val candidateEntries = defaultInstance.buildCandidateEntries(lanIp, tsHost, port)
+            val winner = defaultInstance.resolveEntries(candidateEntries, timeoutMs = 2000L)
+            if (winner != null) {
+                ClientRepository.serverBaseUrl = winner.url
             }
-            return resolved
+            return winner?.url ?: defaultInstance.lastGoodUrl
         }
 
         /**

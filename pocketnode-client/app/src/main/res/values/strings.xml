@@ -1,3 +1,29 @@
 <resources>
     <string name="app_name">PocketNode Client</string>
+
+    <!-- Connection Badge -->
+    <string name="badge_home">Home</string>
+    <string name="badge_remote">Remote</string>
+    <string name="badge_offline">Offline</string>
+    <string name="badge_resolving">Connecting...</string>
+
+    <!-- Onboarding: Connect from anywhere -->
+    <string name="onboarding_title">Connect from anywhere</string>
+    <string name="onboarding_subtitle">Access your PocketNode server outside your home network via secure Tailnet</string>
+    <string name="step_installed_title">Tailscale installed</string>
+    <string name="step_installed_desc">Official Tailscale app installed on this device</string>
+    <string name="step_connected_title">Signed in and connected</string>
+    <string name="step_connected_desc">Active VPN tunnel connected in 100.64.0.0/10</string>
+    <string name="step_host_saved_title">Host address saved</string>
+    <string name="step_host_saved_desc">Host Tailscale IP or MagicDNS configured</string>
+    <string name="btn_open_tailscale">Open Tailscale</string>
+    <string name="btn_install_tailscale">Get Tailscale on Play Store</string>
+    <string name="btn_paste_clipboard">Paste from Clipboard</string>
+    <string name="btn_save_host">Save Host Address</string>
+    <string name="label_host_address">Host Tailscale Address / MagicDNS</string>
+    <string name="hint_host_address">e.g. 100.x.y.z or pocketnode.ts.net</string>
+    <string name="toast_host_saved">Host address saved to DataStore</string>
+    <string name="toast_pasted">Address pasted from clipboard</string>
+    <string name="toast_clipboard_empty">Clipboard is empty</string>
+    <string name="btn_close">Done</string>
 </resources>

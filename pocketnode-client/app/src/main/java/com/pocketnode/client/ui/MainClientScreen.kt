@@ -37,6 +37,7 @@ fun MainClientScreen() {
     // Modals & Player Overlay
     var showScheduleModal by remember { mutableStateOf(false) }
     var showStorageDiagnostics by remember { mutableStateOf(false) }
+    var showConnectFromAnywhere by remember { mutableStateOf(false) }
     var activePlayingTitle by remember { mutableStateOf<String?>(null) }
     var activeStreamUrl by remember { mutableStateOf<String>("") }
     var activeFormatBadge by remember { mutableStateOf<String>("4K HEVC • REMUX") }
@@ -71,6 +72,9 @@ fun MainClientScreen() {
                     }
                     ClientRepository.switchRole(nextRole)
                     showToast("Switched user profile to: ${nextRole.label}")
+                },
+                onOpenOnboarding = {
+                    showConnectFromAnywhere = true
                 }
             )
 
@@ -185,6 +189,14 @@ fun MainClientScreen() {
                 onPurgeCompleted = { freedMsg ->
                     showToast(freedMsg)
                 }
+            )
+        }
+
+        // Overlay Modal 3: Connect from anywhere (Tailscale Onboarding)
+        if (showConnectFromAnywhere) {
+            ConnectFromAnywhereModal(
+                onDismiss = { showConnectFromAnywhere = false },
+                onToast = { showToast(it) }
             )
         }
 

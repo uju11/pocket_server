@@ -11,17 +11,24 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketnode.client.R
 import com.pocketnode.client.data.ClientSession
+import com.pocketnode.client.data.ConnectionResolver
+import com.pocketnode.client.data.ConnectionState
+import com.pocketnode.client.data.ConnectionVia
 import com.pocketnode.client.ui.theme.*
 
 @Composable
@@ -29,8 +36,20 @@ fun ClientHeaderBar(
     session: ClientSession,
     onToggleIncognito: () -> Unit,
     onOpenProfile: () -> Unit,
-    onSearchClick: () -> Unit = {}
+    onSearchClick: () -> Unit = {},
+    onOpenOnboarding: () -> Unit = {}
 ) {
+    val connectionState by ConnectionResolver.defaultInstance.connectionState.collectAsState()
+
+    val (badgeText, badgeColor) = when (val state = connectionState) {
+        is ConnectionState.Connected -> when (state.via) {
+            ConnectionVia.LAN -> stringResource(R.string.badge_home) to NeonCyan
+            ConnectionVia.TAILNET -> stringResource(R.string.badge_remote) to NeonPurpleLight
+        }
+        is ConnectionState.Offline -> stringResource(R.string.badge_offline) to Color(0xFFFF5252)
+        is ConnectionState.Resolving -> stringResource(R.string.badge_resolving) to Color.Yellow
+        else -> stringResource(R.string.badge_offline) to Color(0xFFFF5252)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -62,13 +81,13 @@ fun ClientHeaderBar(
                 )
             }
 
-            // 10GBE Connection Badge
+            // Connection Badge (Home / Remote / Offline)
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFF131627))
                     .border(1.dp, Color(0xFF222744), RoundedCornerShape(20.dp))
-                    .clickable { onToggleIncognito() }
+                    .clickable { onOpenOnboarding() }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -76,13 +95,13 @@ fun ClientHeaderBar(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .background(if (session.isConnected) NeonCyan else Color.Gray, CircleShape)
+                        .background(badgeColor, CircleShape)
                 )
                 Text(
-                    text = "10GBE",
+                    text = badgeText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NeonCyanMuted,
+                    color = badgeColor,
                     letterSpacing = 0.5.sp
                 )
             }

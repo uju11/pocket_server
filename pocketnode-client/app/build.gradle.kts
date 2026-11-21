@@ -77,6 +77,9 @@ dependencies {
     // Coil for async image/thumbnail loading
     implementation("io.coil-kt:coil-compose:2.6.0")
 
+    // DataStore Preferences
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+
     testImplementation("junit:junit:4.13.2")
 
     debugImplementation(libs.androidx.ui.tooling)

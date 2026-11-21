@@ -107,11 +107,36 @@ class ConnectionResolverTest {
         // First successful resolve
         resolver.resolve(listOf("http://100.64.1.20:8096"))
         assertEquals("http://100.64.1.20:8096", resolver.lastGoodUrl)
+        assertEquals(
+            ConnectionState.Connected("http://100.64.1.20:8096", ConnectionVia.TAILNET),
+            resolver.connectionState.value
+        )
 
         // Now all fail
         val failingProber = Prober { _, _ -> false }
         val failingResolver = ConnectionResolver(prober = failingProber)
         val noCandidateResolved = failingResolver.resolve(listOf("http://pocketnode.local:8096"), timeoutMs = 200L)
         assertNull(noCandidateResolved)
+        assertEquals(ConnectionState.Offline, failingResolver.connectionState.value)
+    }
+
+    @Test
+    fun testConnectionStateLanVersusTailnet() = runBlocking {
+        val prober = Prober { url, _ -> url.contains("pocketnode.local") }
+        val resolver = ConnectionResolver(prober = prober)
+
+        val entries = resolver.buildCandidateEntries(
+            savedLanIp = "192.168.1.10",
+            savedTailscaleHost = "100.64.0.5",
+            port = 8096
+        )
+        val winner = resolver.resolveEntries(entries, timeoutMs = 500L)
+        assertEquals("http://pocketnode.local:8096", winner?.url)
+        assertEquals(ConnectionVia.LAN, winner?.via)
+        assertEquals(
+            ConnectionState.Connected("http://pocketnode.local:8096", ConnectionVia.LAN),
+            resolver.connectionState.value
+        )
+        assertEquals(true, resolver.canUseDiscovery)
     }
 }
