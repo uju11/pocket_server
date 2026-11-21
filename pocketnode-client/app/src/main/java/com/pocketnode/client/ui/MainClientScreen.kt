@@ -98,6 +98,10 @@ fun MainClientScreen() {
                         )
                     }
 
+                    NavigationTab.SEARCH -> {
+                        SearchScreen()
+                    }
+
                     NavigationTab.LIBRARY -> {
                         LibraryTabScreen(
                             onPlayMovie = { title, streamUrl, formatBadge ->

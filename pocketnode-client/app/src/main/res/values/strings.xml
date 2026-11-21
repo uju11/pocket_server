@@ -1,6 +1,17 @@
 <resources>
     <string name="app_name">PocketNode Client</string>
 
+    <!-- Search (A2) -->
+    <string name="search_hint">Search movies, shows…</string>
+    <string name="search_idle_hint">Type to search torrents &amp; Telegram</string>
+    <string name="search_no_results">No results found</string>
+    <string name="search_slow_sources">Some sources are slow: %1$s</string>
+    <string name="search_telegram_disabled_hint">Enable Telegram on host to include those results</string>
+    <string name="search_download_btn">Download</string>
+    <string name="search_cancel">Cancel</string>
+    <string name="search_retry">Retry</string>
+    <string name="nav_search">Search</string>
+
     <!-- Connection Badge -->
     <string name="badge_home">Home</string>
     <string name="badge_remote">Remote</string>

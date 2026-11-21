@@ -134,6 +134,7 @@ data class MediaItem(
 
 enum class NavigationTab(val label: String, val badge: String = "") {
     WATCH("WATCH"),
+    SEARCH("SEARCH"),
     LIBRARY("LIBRARY"),
     TORRENTS("TORRENTS"),
     TELEGRAM("TELEGRAM"),
