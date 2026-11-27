@@ -1129,6 +1129,29 @@ object WebHttpServer {
                         )), ContentType.Application.Json)
                     }
 
+                    // ── Party status: viewer count + expiry (A3) ──────────────
+                    get("/api/party/status") {
+                        val partyId = call.request.queryParameters["party_id"] ?: ""
+                        val party = WatchPartyHub.getParty(partyId)
+                            ?: return@get call.respond(HttpStatusCode.NotFound)
+                        call.respondText(gson.toJson(mapOf(
+                            "party_id" to partyId,
+                            "viewer_count" to WatchPartyHub.viewerCount(partyId),
+                            "media_id" to party.mediaId
+                        )), ContentType.Application.Json)
+                    }
+
+                    // ── End party room (A3) ───────────────────────────────────
+                    route("/api/party") {
+                        method(HttpMethod.Delete) {
+                            handle {
+                                val partyId = call.request.queryParameters["party_id"] ?: ""
+                                WatchPartyHub.endParty(partyId)
+                                call.respondText(gson.toJson(mapOf("ended" to true)), ContentType.Application.Json)
+                            }
+                        }
+                    }
+
                     // ── Web PWA Watch Party Player (M6.4) ─────────────────────
                     get("/party/{token}") {
                         val token = call.parameters["token"] ?: ""

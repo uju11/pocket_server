@@ -140,8 +140,19 @@ object WatchPartyHub {
 
     fun getParty(partyId: String): PartyState? = parties[partyId]
 
+    /** Number of active WebSocket listeners (viewers) for a party room. */
+    fun viewerCount(partyId: String): Int = listeners[partyId]?.size ?: 0
+
+    /** Destroy the party room and all its pending invites. */
+    fun endParty(partyId: String) {
+        parties.remove(partyId)
+        listeners.remove(partyId)
+        invites.entries.removeIf { it.value.partyId == partyId }
+    }
+
     fun clearForTest() {
         parties.clear()
         listeners.clear()
+        invites.clear()
     }
 }
