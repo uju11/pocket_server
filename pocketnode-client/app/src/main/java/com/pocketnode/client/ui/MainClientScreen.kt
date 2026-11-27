@@ -22,17 +22,26 @@ import androidx.compose.ui.unit.sp
 import com.pocketnode.client.data.ClientRepository
 import com.pocketnode.client.data.NavigationTab
 import com.pocketnode.client.data.UserRole
+import com.pocketnode.client.data.WatchPartyUiState
+import com.pocketnode.client.data.WatchPartyViewModel
 import com.pocketnode.client.ui.components.ClientHeaderBar
 import com.pocketnode.client.ui.components.IncognitoBanner
 import com.pocketnode.client.ui.components.TacticalBottomNavigation
 import com.pocketnode.client.ui.screens.*
 import com.pocketnode.client.ui.theme.*
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
 fun MainClientScreen() {
     val context = LocalContext.current
     var currentTab by remember { mutableStateOf(NavigationTab.WATCH) }
     val session by ClientRepository.session.collectAsState()
+
+    val watchPartyVm: WatchPartyViewModel = viewModel()
+    val watchPartyState by watchPartyVm.uiState.collectAsState()
+    var showWatchParty by remember { mutableStateOf(false) }
+    var watchPartyMediaId by remember { mutableStateOf("") }
+    var watchPartyMediaTitle by remember { mutableStateOf("") }
 
     // Modals & Player Overlay
     var showScheduleModal by remember { mutableStateOf(false) }
@@ -94,7 +103,14 @@ fun MainClientScreen() {
                                 activePlayingTitle = title
                                 activeStreamUrl = streamUrl
                                 activeFormatBadge = formatBadge
-                            }
+                            },
+                            onStartParty = { mediaId, mediaTitle ->
+                                watchPartyMediaId = mediaId
+                                watchPartyMediaTitle = mediaTitle
+                                showWatchParty = true
+                            },
+                            activePartyState = watchPartyState,
+                            onOpenActiveParty = { showWatchParty = true }
                         )
                     }
 
@@ -108,6 +124,11 @@ fun MainClientScreen() {
                                 activePlayingTitle = title
                                 activeStreamUrl = streamUrl
                                 activeFormatBadge = formatBadge
+                            },
+                            onStartParty = { mediaId, mediaTitle ->
+                                watchPartyMediaId = mediaId
+                                watchPartyMediaTitle = mediaTitle
+                                showWatchParty = true
                             }
                         )
                     }
@@ -201,6 +222,16 @@ fun MainClientScreen() {
             ConnectFromAnywhereModal(
                 onDismiss = { showConnectFromAnywhere = false },
                 onToast = { showToast(it) }
+            )
+        }
+
+        // Overlay Modal 4: Watch Party host screen (A3)
+        if (showWatchParty) {
+            WatchPartyScreen(
+                mediaId = watchPartyMediaId,
+                mediaTitle = watchPartyMediaTitle,
+                onDismiss = { showWatchParty = false },
+                vm = watchPartyVm
             )
         }
 

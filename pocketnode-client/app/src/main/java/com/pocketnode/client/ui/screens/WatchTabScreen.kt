@@ -46,7 +46,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun WatchTabScreen(
     onOpenScheduleModal: () -> Unit,
-    onPlayMovie: (title: String, streamUrl: String, formatBadge: String) -> Unit
+    onPlayMovie: (title: String, streamUrl: String, formatBadge: String) -> Unit,
+    onStartParty: (mediaId: String, mediaTitle: String) -> Unit = { _, _ -> },
+    activePartyState: com.pocketnode.client.data.WatchPartyUiState? = null,
+    onOpenActiveParty: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val session by ClientRepository.session.collectAsState()
@@ -89,6 +92,15 @@ fun WatchTabScreen(
             .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+
+        // Active party banner
+        (activePartyState as? com.pocketnode.client.data.WatchPartyUiState.RoomActive)?.let { active ->
+            ActivePartyBanner(
+                publicUrl = active.publicUrl,
+                viewerCount = active.viewerCount,
+                onTap = onOpenActiveParty
+            )
+        }
 
         // ── 01. SEARCH & CAST BAR ─────────────────────────────────────────────
         Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {

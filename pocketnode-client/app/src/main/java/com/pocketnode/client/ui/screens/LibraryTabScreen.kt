@@ -34,7 +34,8 @@ import com.pocketnode.client.ui.theme.*
 
 @Composable
 fun LibraryTabScreen(
-    onPlayMovie: (title: String, streamUrl: String, formatBadge: String) -> Unit
+    onPlayMovie: (title: String, streamUrl: String, formatBadge: String) -> Unit,
+    onStartParty: (mediaId: String, mediaTitle: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -292,7 +293,8 @@ fun LibraryTabScreen(
                     onPlay = {
                         val targetUrl = movie.streamUrl.ifBlank { movie.title }
                         onPlayMovie(movie.title, targetUrl, movie.formatBadge)
-                    }
+                    },
+                    onStartParty = { onStartParty(movie.id, movie.title) }
                 )
             }
         }
@@ -354,7 +356,8 @@ fun DirectoryCard(
 @Composable
 fun MovieLibraryCard(
     movie: MediaItemDto,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    onStartParty: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val posterUrl = movie.posterUrl.ifBlank { PosterResolver.getPoster(movie.title) }
@@ -462,7 +465,7 @@ fun MovieLibraryCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { /* Party */ }
+                    modifier = Modifier.clickable { onStartParty() }
                 ) {
                     Icon(Icons.Default.Group, contentDescription = null, tint = TacticalMuted, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
