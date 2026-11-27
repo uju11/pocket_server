@@ -2,23 +2,42 @@
     <string name="app_name">PocketNode Client</string>
 
     <!-- Search (A2) -->
-    <string name="search_hint">Search movies, shows…</string>
+    <string name="search_hint">Search movies, shows&#8230;</string>
     <string name="search_idle_hint">Type to search torrents &amp; Telegram</string>
-    <string name="search_no_results">No results found</string>
+    <string name="search_no_results">No results found. Try a different title or clear filters.</string>
     <string name="search_slow_sources">Some sources are slow: %1$s</string>
     <string name="search_telegram_disabled_hint">Enable Telegram on host to include those results</string>
     <string name="search_download_btn">Download</string>
     <string name="search_cancel">Cancel</string>
     <string name="search_retry">Retry</string>
+    <string name="search_offline_notice">Server offline. Connect to your home Wi-Fi or Tailscale and try again.</string>
+    <string name="search_retry_connection">Retry connection</string>
+    <string name="search_queued_toast">Queued! ID: %1$s</string>
+    <string name="search_error_toast">Could not start download: %1$s</string>
+    <string name="search_seeders_short">&#9650;%1$d</string>
+    <string name="search_seeders_full">&#9650;%1$d seeders</string>
     <string name="nav_search">Search</string>
 
-    <!-- Connection Badge -->
+    <!-- Connection Badge & Header (A1) -->
     <string name="badge_home">Home</string>
     <string name="badge_remote">Remote</string>
     <string name="badge_offline">Offline</string>
-    <string name="badge_resolving">Connecting...</string>
+    <string name="badge_resolving">Connecting&#8230;</string>
+    <string name="cd_connection_badge">Connection status %1$s &#8212; tap to open setup</string>
+    <string name="cd_jellyfin_home">Toggle incognito mode</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_user_profile">Switch user profile, current %1$s</string>
+    <string name="cd_incognito_shield">Incognito shield active</string>
+    <string name="cd_incognito_icon">Incognito visibility</string>
+    <string name="header_pocketnode">POCKETNODE</string>
+    <string name="header_connected_home">CONNECTED TO HOME</string>
+    <string name="incognito_active_title">ZERO-TRACE INCOGNITO ACTIVE</string>
+    <string name="incognito_active_desc">Scrubbed from household activity logs &amp; hubs.</string>
+    <string name="incognito_shield_on">SHIELD ON</string>
+    <string name="incognito_on">INCOGNITO: ON</string>
+    <string name="incognito_off">INCOGNITO: OFF</string>
 
-    <!-- Onboarding: Connect from anywhere -->
+    <!-- Onboarding: Connect from anywhere (A1) -->
     <string name="onboarding_title">Connect from anywhere</string>
     <string name="onboarding_subtitle">Access your PocketNode server outside your home network via secure Tailnet</string>
     <string name="step_installed_title">Tailscale installed</string>
@@ -37,4 +56,94 @@
     <string name="toast_pasted">Address pasted from clipboard</string>
     <string name="toast_clipboard_empty">Clipboard is empty</string>
     <string name="btn_close">Done</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_vpn_key">Remote access key icon</string>
+    <string name="cd_paste_icon">Paste icon</string>
+    <string name="cd_step_complete">Step completed</string>
+    <string name="cd_step_pending">Step incomplete</string>
+    <string name="conn_status_resolving">Checking your home network and Tailscale&#8230;</string>
+    <string name="conn_status_connected">Connected to %1$s</string>
+    <string name="conn_status_offline">Server unreachable right now. Make sure your host is on the same Wi-Fi or turn on Tailscale, then retry.</string>
+    <string name="btn_retry_connection">Retry connection</string>
+
+    <!-- Watch Party (A3) -->
+    <string name="party_btn_label">PARTY</string>
+    <string name="party_start_title">Start Watch Party</string>
+    <string name="party_section_expiry">EXPIRY</string>
+    <string name="party_section_max_viewers">MAX VIEWERS (%1$d)</string>
+    <string name="party_section_password">ROOM PASSWORD</string>
+    <string name="party_btn_create">CREATE ROOM</string>
+    <string name="party_btn_retry">Retry</string>
+    <string name="party_room_active">ROOM ACTIVE</string>
+    <string name="party_viewer_singular">1 viewer</string>
+    <string name="party_viewer_plural">%1$d viewers</string>
+    <string name="party_expires_at">Expires at %1$s</string>
+    <string name="party_time_remaining">%1$s remaining</string>
+    <string name="party_tunnel_unavailable_room">Public tunnel unavailable &#8212; link hidden until connection is restored.</string>
+    <string name="party_section_link">SHAREABLE LINK</string>
+    <string name="party_section_password_display">PASSWORD</string>
+    <string name="party_share_text">Join my PocketNode Watch Party!\nLink: %1$s\nPassword: %2$s</string>
+    <string name="party_copied_snack">Copied link and password</string>
+    <string name="party_btn_copy">Copy</string>
+    <string name="party_btn_share">Share</string>
+    <string name="party_share_chooser">Share party invite</string>
+    <string name="party_btn_end">END PARTY</string>
+    <string name="party_end_dialog_title">End Watch Party?</string>
+    <string name="party_end_dialog_body">All viewers will be disconnected and the link will stop working.</string>
+    <string name="party_end_dialog_confirm">End Party</string>
+    <string name="party_end_dialog_cancel">Cancel</string>
+    <string name="party_banner_active">ACTIVE PARTY &#183; PUBLIC LINK OPEN &#183; %1$d VIEWER%2$s</string>
+    <string name="party_banner_tunnel_down">ACTIVE PARTY &#183; RECONNECTING&#8230;</string>
+    <string name="party_error_tunnel">Public tunnel unavailable &#8212; connect via Tailscale or LAN and tap Retry.</string>
+    <string name="party_error_create">Could not start the room. Check your connection and try again.</string>
+
+    <!-- First-run flow (A4) -->
+    <string name="first_run_skip">Skip</string>
+    <string name="first_run_next">Next</string>
+    <string name="first_run_done">Get started</string>
+    <string name="first_run_host_title">Find your PocketNode</string>
+    <string name="first_run_host_subtitle">We\'ll scan your network automatically. If that fails, enter the IP manually.</string>
+    <string name="first_run_resolving">Scanning network&#8230;</string>
+    <string name="first_run_connected">Connected &#8212; %1$s</string>
+    <string name="first_run_offline">Can\'t find the host yet. Retry the scan or enter its IP address below.</string>
+    <string name="first_run_manual_ip_label">Host IP or hostname</string>
+    <string name="first_run_manual_ip_hint">192.168.1.x or 100.x.x.x</string>
+    <string name="first_run_try_connect">Try connect</string>
+    <string name="first_run_retry_scan">Retry scan</string>
+    <string name="first_run_host_finder_icon_desc">Network scan icon</string>
+    <string name="first_run_connected_icon_desc">Connected check mark</string>
+    <string name="first_run_offline_icon_desc">Offline warning icon</string>
+    <string name="first_run_card1_title">Your media, your rules</string>
+    <string name="first_run_card1_body">Stream from your home server in 4K &#8212; over LAN or securely via Tailscale when you\'re away.</string>
+    <string name="first_run_card1_icon_desc">Hub connection icon</string>
+    <string name="first_run_card2_title">Search everything</string>
+    <string name="first_run_card2_body">Find torrents and Telegram files in one place. Tap Download to queue them straight to the server.</string>
+    <string name="first_run_card2_icon_desc">Search icon</string>
+    <string name="first_run_card3_title">Watch together</string>
+    <string name="first_run_card3_body">Start a Watch Party from any title. Share a link &#8212; guests join with a password, no account needed.</string>
+    <string name="first_run_card3_icon_desc">People watch party icon</string>
+    <string name="cd_page_indicator">Page %1$d of %2$d</string>
+
+    <!-- Diagnostics (A4) -->
+    <string name="diag_btn_export">Export diagnostics</string>
+    <string name="diag_toast_building">Building report&#8230;</string>
+    <string name="diag_toast_error">Could not write diagnostics file</string>
+    <string name="diag_share_title">Share diagnostics</string>
+    <string name="diag_icon_desc">Export diagnostics icon</string>
+
+    <!-- Accessibility (A4) -->
+    <string name="cd_play_button">Play or resume</string>
+    <string name="cd_download_button">Download</string>
+    <string name="cd_cast_button">Cast to TV</string>
+    <string name="cd_party_button">Start watch party</string>
+    <string name="cd_search_field_clear">Clear search</string>
+    <string name="cd_search_field_icon">Search</string>
+    <string name="cd_refresh_password">Regenerate password</string>
+    <string name="cd_copy_link">Copy party link and password</string>
+    <string name="cd_share_link">Share party invite</string>
+    <string name="cd_end_party">End watch party</string>
+    <string name="cd_live_indicator">Room active</string>
+    <string name="cd_next_room_arrow">Open active party</string>
+    <string name="cd_tunnel_offline">Public tunnel unavailable</string>
+    <string name="cd_minimize_room">Return to home screen</string>
 </resources>

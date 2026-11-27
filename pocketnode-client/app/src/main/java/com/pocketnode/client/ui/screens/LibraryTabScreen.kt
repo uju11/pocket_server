@@ -426,21 +426,35 @@ fun MovieLibraryCard(
         ) {
             Button(
                 onClick = onPlay,
-                modifier = Modifier.weight(1f).height(34.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = TacticalRedDark),
                 shape = RoundedCornerShape(4.dp)
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(
+                    Icons.Default.PlayArrow,
+                    contentDescription = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.cd_play_button),
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(if (movie.progressPercent > 0) "RESUME" else "STREAM", fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = Color.White)
             }
             Button(
                 onClick = { /* Save to device */ },
-                modifier = Modifier.weight(1f).height(34.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E2838)),
                 shape = RoundedCornerShape(4.dp)
             ) {
-                Icon(Icons.Default.Download, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(14.dp))
+                Icon(
+                    Icons.Default.Download,
+                    contentDescription = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.cd_download_button),
+                    tint = ElectricBlue,
+                    modifier = Modifier.size(14.dp)
+                )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("SAVE DEVICE", fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = ElectricBlue)
             }
@@ -456,23 +470,50 @@ fun MovieLibraryCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { /* Push to TV */ }
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable { /* Push to TV */ }
             ) {
-                Icon(Icons.Outlined.Cast, contentDescription = null, tint = TacticalMuted, modifier = Modifier.size(14.dp))
+                Icon(
+                    Icons.Outlined.Cast,
+                    contentDescription = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.cd_cast_button),
+                    tint = TacticalMuted,
+                    modifier = Modifier.size(14.dp)
+                )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("PUSH TO LIVING ROOM TV", fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = TacticalText)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { onStartParty() }
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable { onStartParty() }
+                        .padding(horizontal = 6.dp)
                 ) {
-                    Icon(Icons.Default.Group, contentDescription = null, tint = TacticalMuted, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Default.Group,
+                        contentDescription = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.cd_party_button),
+                        tint = TacticalMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("PARTY", fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = TacticalText)
+                    Text(
+                        androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.party_btn_label),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = TacticalText
+                    )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TacticalMuted, modifier = Modifier.size(16.dp).clickable { })
+                Spacer(modifier = Modifier.width(4.dp))
+                IconButton(
+                    onClick = { },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TacticalMuted, modifier = Modifier.size(16.dp))
+                }
             }
         }
     }

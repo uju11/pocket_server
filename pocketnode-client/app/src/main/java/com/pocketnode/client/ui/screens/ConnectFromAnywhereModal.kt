@@ -13,9 +13,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -30,28 +31,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.pocketnode.client.R
 import com.pocketnode.client.data.ConnectionResolver
+import com.pocketnode.client.data.ConnectionState
 import com.pocketnode.client.data.TailnetClientDetector
 import com.pocketnode.client.ui.theme.*
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectFromAnywhereModal(
     onDismiss: () -> Unit,
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
 
     var isInstalled by remember { mutableStateOf(TailnetClientDetector.isInstalled(context)) }
     var isConnected by remember { mutableStateOf(TailnetClientDetector.isConnected(context)) }
     var hostInput by remember { mutableStateOf(ConnectionResolver.getSavedTailscaleHost(context)) }
+    val connectionState by ConnectionResolver.defaultInstance.connectionState.collectAsState()
 
-    // Periodically refresh detection while modal is open
-    LaunchedEffect(Unit) {
+    fun refreshDetection() {
         isInstalled = TailnetClientDetector.isInstalled(context)
         isConnected = TailnetClientDetector.isConnected(context)
+    }
+
+    LaunchedEffect(Unit) { refreshDetection() }
+
+    // Re-check Tailscale status when user returns from Tailscale app / Play Store
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshDetection()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Dialog(
@@ -79,6 +99,7 @@ fun ConnectFromAnywhereModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -91,12 +112,12 @@ fun ConnectFromAnywhereModal(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.VpnKey,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_vpn_key),
                                 tint = TacticalCyan,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.onboarding_title),
                                 fontSize = 16.sp,
@@ -112,16 +133,30 @@ fun ConnectFromAnywhereModal(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.btn_close),
+                            contentDescription = stringResource(R.string.cd_close),
                             tint = TextMuted
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Connection status & offline retry card (A4.2)
+                ConnectionStatusBanner(
+                    state = connectionState,
+                    onRetry = {
+                        refreshDetection()
+                        coroutineScope.launch { ConnectionResolver.resolveFromContext(context) }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Checklist Item 1: Tailscale installed
                 ChecklistStepCard(
@@ -137,11 +172,12 @@ fun ConnectFromAnywhereModal(
                                     TailnetClientDetector.openPlayStore(context)
                                 }
                             },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (isInstalled) Color(0xFF2A2E44) else TacticalCyan
                             ),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 text = if (isInstalled) stringResource(R.string.btn_open_tailscale) else stringResource(R.string.btn_install_tailscale),
@@ -164,9 +200,10 @@ fun ConnectFromAnywhereModal(
                         if (!isConnected) {
                             Button(
                                 onClick = { TailnetClientDetector.openTailscaleApp(context) },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = TacticalCyan),
                                 shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.btn_open_tailscale),
@@ -228,11 +265,11 @@ fun ConnectFromAnywhereModal(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Paste from clipboard button
                         OutlinedButton(
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -245,13 +282,13 @@ fun ConnectFromAnywhereModal(
                                     onToast(context.getString(R.string.toast_clipboard_empty))
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ContentPaste,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_paste_icon),
                                 modifier = Modifier.size(16.dp),
                                 tint = TextPrimary
                             )
@@ -263,7 +300,6 @@ fun ConnectFromAnywhereModal(
                             )
                         }
 
-                        // Save button (saves in DataStore)
                         Button(
                             onClick = {
                                 coroutineScope.launch {
@@ -272,7 +308,7 @@ fun ConnectFromAnywhereModal(
                                     ConnectionResolver.resolveFromContext(context)
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = TacticalCyan),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -286,12 +322,13 @@ fun ConnectFromAnywhereModal(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF262A3D)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
@@ -308,35 +345,135 @@ fun ConnectFromAnywhereModal(
 }
 
 @Composable
+private fun ConnectionStatusBanner(
+    state: ConnectionState,
+    onRetry: () -> Unit
+) {
+    when (state) {
+        is ConnectionState.Resolving -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF141724))
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = TacticalCyan
+                )
+                Text(
+                    text = stringResource(R.string.conn_status_resolving),
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+        is ConnectionState.Connected -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0F2027))
+                    .border(1.dp, Color(0xFF1B4D3E), RoundedCornerShape(10.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = stringResource(R.string.first_run_connected_icon_desc),
+                    tint = Color(0xFF00E676),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.conn_status_connected, state.url),
+                    fontSize = 11.sp,
+                    color = Color(0xFF00E676),
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+        is ConnectionState.Offline -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF3D1F00))
+                    .border(1.dp, Color(0xFFFF7B72), RoundedCornerShape(10.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.WifiOff,
+                        contentDescription = stringResource(R.string.first_run_offline_icon_desc),
+                        tint = Color(0xFFFF7B72),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.conn_status_offline),
+                        fontSize = 11.sp,
+                        color = Color(0xFFFF7B72),
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF7B72)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7B72))
+                ) {
+                    Text(
+                        text = stringResource(R.string.btn_retry_connection),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChecklistStepCard(
     title: String,
     description: String,
     isComplete: Boolean,
     actionButton: (@Composable () -> Unit)?
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF141724))
             .border(1.dp, if (isComplete) Color(0xFF1B4D3E) else BorderSubtle, RoundedCornerShape(10.dp))
             .padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = if (isComplete) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                contentDescription = null,
+                contentDescription = if (isComplete) stringResource(R.string.cd_step_complete) else stringResource(R.string.cd_step_pending),
                 tint = if (isComplete) Color(0xFF00E676) else Color.Gray,
                 modifier = Modifier.size(22.dp)
             )
 
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     fontSize = 13.sp,
@@ -345,15 +482,14 @@ private fun ChecklistStepCard(
                 )
                 Text(
                     text = description,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = TextMuted,
-                    lineHeight = 13.sp
+                    lineHeight = 15.sp
                 )
             }
         }
 
         if (actionButton != null) {
-            Spacer(modifier = Modifier.width(8.dp))
             actionButton()
         }
     }

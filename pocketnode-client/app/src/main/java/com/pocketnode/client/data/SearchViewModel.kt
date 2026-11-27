@@ -2,12 +2,17 @@ package com.pocketnode.client.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 // ── UI states ─────────────────────────────────────────────────────────────────
 
@@ -88,8 +93,10 @@ class SearchViewModel : ViewModel() {
                 disabledSources = response.disabledSources,
                 slowSources     = response.slowSources
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
-            _uiState.value = SearchUiState.Error(e.message ?: "Search failed")
+            _uiState.value = SearchUiState.Error(toPlainLanguageError(e, action = "search"))
         }
     }
 
@@ -104,9 +111,20 @@ class SearchViewModel : ViewModel() {
             try {
                 val queueId = SearchRepository.download(base, item.id, item.sourceEnum)
                 onSuccess(queueId)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
-                onError(e.message ?: "Download failed")
+                onError(toPlainLanguageError(e, action = "download"))
             }
         }
+    }
+
+    private fun toPlainLanguageError(e: Exception, action: String): String = when (e) {
+        is HttpStatusException -> "Server returned an error (HTTP ${e.code}). Please try again."
+        is SocketTimeoutException -> "The server took too long to respond. Please retry."
+        is ConnectException, is UnknownHostException ->
+            "Couldn't reach your server. Check your home Wi-Fi or Tailscale connection."
+        is IOException -> "Connection interrupted during $action. Please try again."
+        else -> "Unable to complete $action right now. Please try again."
     }
 }

@@ -7,17 +7,21 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pocketnode.client.R
+import com.pocketnode.client.data.ConnectionResolver
+import com.pocketnode.client.data.ConnectionState
 import com.pocketnode.client.data.SearchResultDto
 import com.pocketnode.client.data.SearchSource
 import com.pocketnode.client.data.SearchUiState
@@ -39,11 +45,12 @@ private val QUALITY_CHIPS = listOf("Any", "720p", "1080p", "4K")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(vm: SearchViewModel = viewModel()) {
-    val query       by vm.query.collectAsState()
-    val uiState     by vm.uiState.collectAsState()
-    val filters     by vm.filters.collectAsState()
+    val context         = LocalContext.current
+    val query           by vm.query.collectAsState()
+    val uiState         by vm.uiState.collectAsState()
+    val filters         by vm.filters.collectAsState()
+    val connectionState by ConnectionResolver.defaultInstance.connectionState.collectAsState()
 
-    // Bottom sheet state
     var sheetItem  by remember { mutableStateOf<SearchResultDto?>(null) }
     val sheetState  = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val snackHost   = remember { SnackbarHostState() }
@@ -66,13 +73,32 @@ fun SearchScreen(vm: SearchViewModel = viewModel()) {
                 value           = query,
                 onValueChange   = vm::onQueryChanged,
                 modifier        = Modifier.fillMaxWidth(),
-                placeholder     = { Text(stringResource(R.string.search_hint),
-                    color = TacticalSubtle, fontFamily = FontFamily.Monospace, fontSize = 13.sp) },
-                leadingIcon     = { Icon(Icons.Default.Search, null, tint = TacticalSubtle) },
+                placeholder     = {
+                    Text(
+                        stringResource(R.string.search_hint),
+                        color = TacticalSubtle,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp
+                    )
+                },
+                leadingIcon     = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = stringResource(R.string.cd_search_field_icon),
+                        tint = TacticalSubtle
+                    )
+                },
                 trailingIcon    = {
                     if (query.isNotBlank()) {
-                        IconButton(onClick = { vm.onQueryChanged("") }) {
-                            Icon(Icons.Default.Close, null, tint = TacticalMuted)
+                        IconButton(
+                            onClick = { vm.onQueryChanged("") },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cd_search_field_clear),
+                                tint = TacticalMuted
+                            )
                         }
                     }
                 },
@@ -114,17 +140,15 @@ fun SearchScreen(vm: SearchViewModel = viewModel()) {
                         onClick  = { vm.toggleSourceFilter(src) }
                     )
                 }
-                if ("TELEGRAM" in disabledSources) {
-                    item {
-                        Text(
-                            stringResource(R.string.search_telegram_disabled_hint),
-                            color    = TacticalSubtle,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
-                }
+            }
+            if ("TELEGRAM" in disabledSources) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.search_telegram_disabled_hint),
+                    color    = TacticalSubtle,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
             }
 
             Spacer(Modifier.height(10.dp))
@@ -132,9 +156,29 @@ fun SearchScreen(vm: SearchViewModel = viewModel()) {
             // ── Content area ─────────────────────────────────────────────────
             Box(modifier = Modifier.weight(1f)) {
                 when (val s = uiState) {
-                    is SearchUiState.Idle    -> SearchIdleHint()
+                    is SearchUiState.Idle    -> {
+                        if (connectionState is ConnectionState.Offline) {
+                            SearchOfflineState(
+                                onRetry = {
+                                    scope.launch {
+                                        ConnectionResolver.resolveFromContext(context)
+                                        vm.retry()
+                                    }
+                                }
+                            )
+                        } else {
+                            SearchIdleHint()
+                        }
+                    }
                     is SearchUiState.Loading -> SearchLoadingIndicator()
-                    is SearchUiState.Error   -> SearchError(s.message, onRetry = vm::retry)
+                    is SearchUiState.Error   -> SearchError(s.message) {
+                        scope.launch {
+                            if (connectionState is ConnectionState.Offline) {
+                                ConnectionResolver.resolveFromContext(context)
+                            }
+                            vm.retry()
+                        }
+                    }
                     is SearchUiState.Results -> {
                         if (s.slowSources.isNotEmpty()) {
                             Column {
@@ -164,10 +208,12 @@ fun SearchScreen(vm: SearchViewModel = viewModel()) {
                             item,
                             onSuccess = { qId ->
                                 sheetItem = null
-                                scope.launch { snackHost.showSnackbar("Queued! ID: ${qId.takeLast(8)}") }
+                                val msg = context.getString(R.string.search_queued_toast, qId.takeLast(8))
+                                scope.launch { snackHost.showSnackbar(msg) }
                             },
                             onError = { err ->
-                                scope.launch { snackHost.showSnackbar("Error: $err") }
+                                val msg = context.getString(R.string.search_error_toast, err)
+                                scope.launch { snackHost.showSnackbar(msg) }
                             }
                         )
                     },
@@ -193,22 +239,43 @@ private fun FilterChipItem(
 
     Box(
         modifier = Modifier
-            .border(1.dp, border, RoundedCornerShape(50))
-            .background(bg, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label, color = text, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Box(
+            modifier = Modifier
+                .border(1.dp, border, RoundedCornerShape(50))
+                .background(bg, RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(
+                label,
+                color = text,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            )
+        }
     }
 }
 
 @Composable
 private fun ResultList(items: List<SearchResultDto>, onTap: (SearchResultDto) -> Unit) {
     if (items.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.search_no_results), color = TacticalSubtle,
-                fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                stringResource(R.string.search_no_results),
+                color = TacticalSubtle,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp
+            )
         }
         return
     }
@@ -220,41 +287,62 @@ private fun ResultList(items: List<SearchResultDto>, onTap: (SearchResultDto) ->
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchResultCard(item: SearchResultDto, onClick: () -> Unit) {
     val srcColor = if (item.sourceEnum == SearchSource.TELEGRAM) NeonPurplePill else NeonCyan
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .background(JellyfinCard, RoundedCornerShape(8.dp))
             .border(1.dp, JellyfinBorder, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(item.title, color = TacticalText, fontSize = 13.sp,
-                fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                item.title,
+                color = TacticalText,
+                fontSize = 13.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Source badge
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Badge(label = item.source, color = srcColor)
-                // Quality badge
                 item.quality?.let { Badge(label = it, color = TacticalYellow) }
-                // Seeders
                 item.seeders?.takeIf { it > 0 }?.let {
-                    Text("▲$it", color = StatusGreen, fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace)
+                    Text(
+                        stringResource(R.string.search_seeders_short, it),
+                        color = StatusGreen,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
                 }
             }
             if (item.sizeBytes > 0) {
                 Spacer(Modifier.height(2.dp))
-                Text(formatBytes(item.sizeBytes), color = TacticalSubtle, fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace)
+                Text(
+                    formatBytes(item.sizeBytes),
+                    color = TacticalSubtle,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
             }
         }
-        Icon(Icons.Default.Download, null, tint = TacticalMuted,
-            modifier = Modifier.size(20.dp).align(Alignment.CenterVertically))
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Default.Download,
+            contentDescription = stringResource(R.string.cd_download_button),
+            tint = TacticalMuted,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -263,10 +351,15 @@ private fun Badge(label: String, color: Color) {
     Box(
         modifier = Modifier
             .background(color.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
-        Text(label, color = color, fontSize = 10.sp, fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold)
+        Text(
+            label,
+            color = color,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -282,11 +375,14 @@ private fun SlowSourcesBanner(sources: List<String>) {
     ) {
         Text(
             stringResource(R.string.search_slow_sources, sources.joinToString(", ")),
-            color = TacticalYellow, fontSize = 11.sp, fontFamily = FontFamily.Monospace
+            color = TacticalYellow,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DownloadBottomSheet(
     item: SearchResultDto,
@@ -296,62 +392,177 @@ private fun DownloadBottomSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Text(item.title, color = TacticalText, fontSize = 14.sp,
-            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 3)
+        Text(
+            item.title,
+            color = TacticalText,
+            fontSize = 14.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
+        )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Badge(item.source, if (item.sourceEnum == SearchSource.TELEGRAM) NeonPurplePill else NeonCyan)
             item.quality?.let { Badge(it, TacticalYellow) }
             item.seeders?.takeIf { it > 0 }?.let {
-                Text("▲$it seeders", color = StatusGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(
+                    stringResource(R.string.search_seeders_full, it),
+                    color = StatusGreen,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
             }
         }
         if (item.sizeBytes > 0) {
             Spacer(Modifier.height(4.dp))
-            Text(formatBytes(item.sizeBytes), color = TacticalSubtle, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(
+                formatBytes(item.sizeBytes),
+                color = TacticalSubtle,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
+            )
         }
         Spacer(Modifier.height(20.dp))
         Button(
             onClick  = onDownload,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             colors   = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = TacticalBg)
         ) {
-            Icon(Icons.Default.Download, null, modifier = Modifier.size(18.dp))
+            Icon(
+                Icons.Default.Download,
+                contentDescription = stringResource(R.string.cd_download_button),
+                modifier = Modifier.size(18.dp)
+            )
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.search_download_btn), fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.search_download_btn),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
         }
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.search_cancel), color = TacticalMuted, fontFamily = FontFamily.Monospace)
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
+            Text(
+                stringResource(R.string.search_cancel),
+                color = TacticalMuted,
+                fontFamily = FontFamily.Monospace
+            )
         }
         Spacer(Modifier.height(16.dp))
     }
 }
 
-@Composable private fun SearchIdleHint() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(stringResource(R.string.search_idle_hint), color = TacticalSubtle,
-            fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+@Composable
+private fun SearchIdleHint() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            stringResource(R.string.search_idle_hint),
+            color = TacticalSubtle,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp
+        )
     }
 }
 
-@Composable private fun SearchLoadingIndicator() {
+@Composable
+private fun SearchOfflineState(onRetry: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.WifiOff,
+                contentDescription = stringResource(R.string.first_run_offline_icon_desc),
+                tint = Color(0xFFFF7B72),
+                modifier = Modifier.size(32.dp)
+            )
+            Text(
+                stringResource(R.string.search_offline_notice),
+                color = TacticalText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp
+            )
+            OutlinedButton(
+                onClick = onRetry,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, NeonCyan),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan)
+            ) {
+                Text(
+                    stringResource(R.string.search_retry_connection),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchLoadingIndicator() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = NeonCyan, strokeWidth = 2.dp)
     }
 }
 
-@Composable private fun SearchError(message: String, onRetry: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(message, color = TacticalRed, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            TextButton(onClick = onRetry) {
-                Text(stringResource(R.string.search_retry), color = NeonCyan, fontFamily = FontFamily.Monospace)
+@Composable
+private fun SearchError(message: String, onRetry: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                message,
+                color = TacticalRed,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp
+            )
+            OutlinedButton(
+                onClick = onRetry,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, NeonCyan),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan)
+            ) {
+                Text(
+                    stringResource(R.string.search_retry),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

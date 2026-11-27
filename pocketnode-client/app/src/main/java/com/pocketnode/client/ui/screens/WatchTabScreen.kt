@@ -98,6 +98,7 @@ fun WatchTabScreen(
             ActivePartyBanner(
                 publicUrl = active.publicUrl,
                 viewerCount = active.viewerCount,
+                tunnelUnavailable = active.tunnelUnavailable,
                 onTap = onOpenActiveParty
             )
         }

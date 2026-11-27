@@ -30,10 +30,30 @@ import com.pocketnode.client.ui.components.TacticalBottomNavigation
 import com.pocketnode.client.ui.screens.*
 import com.pocketnode.client.ui.theme.*
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.pocketnode.client.ui.screens.FirstRunProgress
+import com.pocketnode.client.ui.screens.firstRunProgressFlow
 
 @Composable
 fun MainClientScreen() {
     val context = LocalContext.current
+    val firstRunProgress by firstRunProgressFlow(context).collectAsState(initial = null)
+    val progress = firstRunProgress
+    if (progress == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(TacticalBg)
+        )
+        return
+    }
+    if (!progress.done) {
+        FirstRunScreen(
+            initialPage = progress.page,
+            onDone = { /* DataStore update flips progress.done -> true */ }
+        )
+        return
+    }
+
     var currentTab by remember { mutableStateOf(NavigationTab.WATCH) }
     val session by ClientRepository.session.collectAsState()
 
@@ -81,6 +101,9 @@ fun MainClientScreen() {
                     }
                     ClientRepository.switchRole(nextRole)
                     showToast("Switched user profile to: ${nextRole.label}")
+                },
+                onSearchClick = {
+                    currentTab = NavigationTab.SEARCH
                 },
                 onOpenOnboarding = {
                     showConnectFromAnywhere = true

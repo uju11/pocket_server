@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,98 +50,119 @@ fun ClientHeaderBar(
         }
         is ConnectionState.Offline -> stringResource(R.string.badge_offline) to Color(0xFFFF5252)
         is ConnectionState.Resolving -> stringResource(R.string.badge_resolving) to Color.Yellow
-        else -> stringResource(R.string.badge_offline) to Color(0xFFFF5252)
     }
+    val badgeAccessibility = stringResource(R.string.cd_connection_badge, badgeText)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(JellyfinBg)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Jellyfin Play Logo + 10GBE Badge
+        // Left: Play Logo + Connection Badge (48dp min touch targets)
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Glowing Play Logo Button
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF26143D))
-                    .border(1.dp, Color(0xFF5E2B8F), CircleShape)
                     .clickable { onToggleIncognito() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "Jellyfin Home",
-                    tint = NeonPurpleLight,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            // Connection Badge (Home / Remote / Offline)
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF131627))
-                    .border(1.dp, Color(0xFF222744), RoundedCornerShape(20.dp))
-                    .clickable { onOpenOnboarding() }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
-                        .background(badgeColor, CircleShape)
-                )
-                Text(
-                    text = badgeText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = badgeColor,
-                    letterSpacing = 0.5.sp
-                )
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF26143D))
+                        .border(1.dp, Color(0xFF5E2B8F), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(R.string.cd_jellyfin_home),
+                        tint = NeonPurpleLight,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Connection Badge (Home / Remote / Offline) with >= 48dp touch area
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = badgeAccessibility }
+                    .clickable { onOpenOnboarding() },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFF131627))
+                        .border(1.dp, Color(0xFF222744), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(badgeColor, CircleShape)
+                    )
+                    Text(
+                        text = badgeText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                        letterSpacing = 0.5.sp
+                    )
+                }
             }
         }
 
-        // Right: Search Icon + Purple User Avatar
+        // Right: Search Icon + User Avatar (48dp min touch targets)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             IconButton(
                 onClick = { onSearchClick() },
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Search,
-                    contentDescription = "Search",
+                    contentDescription = stringResource(R.string.cd_search),
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )
             }
 
-            // Profile Avatar with Purple Fill
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF8B2CF5))
-                    .border(1.5.dp, Color(0xFFC04CFD), CircleShape)
                     .clickable { onOpenProfile() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = "User Profile (${session.role.label})",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF8B2CF5))
+                        .border(1.5.dp, Color(0xFFC04CFD), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = stringResource(R.string.cd_user_profile, session.role.label),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -166,7 +189,10 @@ fun IncognitoBanner(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(26.dp)
@@ -175,36 +201,39 @@ fun IncognitoBanner(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.cd_incognito_shield),
                         tint = Color.White,
                         modifier = Modifier.size(15.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "ZERO-TRACE INCOGNITO ACTIVE",
+                        stringResource(R.string.incognito_active_title),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Text(
-                        "Scrubbed from household activity logs & hubs.",
+                        stringResource(R.string.incognito_active_desc),
                         fontSize = 10.sp,
                         color = TacticalMuted
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF2E194D))
                     .border(1.dp, NeonPurple.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                     .clickable { onDismiss() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "SHIELD ON",
+                    stringResource(R.string.incognito_shield_on),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     color = NeonPurpleLight
@@ -228,7 +257,6 @@ fun TacticalBottomNav(
         NavigationItem("SETTINGS",  "Settings",  Icons.Outlined.Settings,      Icons.Filled.Settings)
     )
 
-    // Outer scrim / frosted panel
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,7 +267,6 @@ fun TacticalBottomNav(
             )
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        // Pill container
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -261,7 +288,9 @@ fun TacticalBottomNav(
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                     modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(
                             if (isSelected) accentColor.copy(alpha = 0.12f)
@@ -350,14 +379,13 @@ fun TacticalHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(TacticalBg)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // App & Connection Info
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                "POCKETNODE",
+                stringResource(R.string.header_pocketnode),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
@@ -372,7 +400,7 @@ fun TacticalHeader(
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    "CONNECTED TO HOME",
+                    stringResource(R.string.header_connected_home),
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -381,46 +409,51 @@ fun TacticalHeader(
             }
         }
 
-        // Action controls
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Incognito Pill
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (incognitoMode) TacticalRedDim else TacticalCanvas)
-                    .border(
-                        1.dp,
-                        if (incognitoMode) TacticalRed else TacticalBorder,
-                        RoundedCornerShape(20.dp)
-                    )
-                    .clickable { onToggleIncognito() }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable { onToggleIncognito() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (incognitoMode) Icons.Default.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = null,
-                    tint = if (incognitoMode) TacticalRed else TacticalMuted,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    if (incognitoMode) "INCOGNITO: ON" else "INCOGNITO: OFF",
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = if (incognitoMode) TacticalRed else TacticalText
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (incognitoMode) TacticalRedDim else TacticalCanvas)
+                        .border(
+                            1.dp,
+                            if (incognitoMode) TacticalRed else TacticalBorder,
+                            RoundedCornerShape(20.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (incognitoMode) Icons.Default.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = stringResource(R.string.cd_incognito_icon),
+                        tint = if (incognitoMode) TacticalRed else TacticalMuted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        if (incognitoMode) stringResource(R.string.incognito_on) else stringResource(R.string.incognito_off),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = if (incognitoMode) TacticalRed else TacticalText
+                    )
+                }
             }
 
-            // Role Badge / Avatar button
             Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable { onRoleClick() }
+                    .clickable { onRoleClick() },
+                contentAlignment = Alignment.Center
             ) {
                 RoleBadge(role = currentRole)
             }

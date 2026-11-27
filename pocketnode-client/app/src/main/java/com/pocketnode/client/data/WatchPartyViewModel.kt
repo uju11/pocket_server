@@ -2,6 +2,7 @@ package com.pocketnode.client.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,8 +10,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 // ── UI State ──────────────────────────────────────────────────────────────────
+
+enum class WatchPartyErrorType {
+    TUNNEL_UNAVAILABLE,
+    SERVER_ERROR
+}
 
 sealed interface WatchPartyUiState {
     /** Create-room sheet is visible; no active room. */
@@ -21,10 +30,10 @@ sealed interface WatchPartyUiState {
         val maxViewers: Int = 4,
         val password: String = generatePassword(),
         val loading: Boolean = false,
-        val error: String? = null
+        val error: WatchPartyErrorType? = null
     ) : WatchPartyUiState
 
-    /** Room is live; polling viewer count. */
+    /** Room is live; polling viewer count every 5s. */
     data class RoomActive(
         val partyId: String,
         val publicUrl: String,
@@ -53,7 +62,11 @@ private fun generatePassword(): String {
 
 // ── ViewModel ─────────────────────────────────────────────────────────────────
 
-class WatchPartyViewModel : ViewModel() {
+class WatchPartyViewModel(
+    private val repo: WatchPartyApi = WatchPartyRepository
+) : ViewModel() {
+
+    constructor() : this(WatchPartyRepository)
 
     private val _uiState = MutableStateFlow<WatchPartyUiState>(WatchPartyUiState.Idle)
     val uiState: StateFlow<WatchPartyUiState> = _uiState.asStateFlow()
@@ -108,7 +121,7 @@ class WatchPartyViewModel : ViewModel() {
         _uiState.value = s.copy(loading = true, error = null)
         viewModelScope.launch {
             try {
-                val result = WatchPartyRepository.createRoom(
+                val result = repo.createRoom(
                     mediaId = s.mediaId,
                     ttlMs = s.expiry.ms,
                     maxViewers = s.maxViewers,
@@ -121,18 +134,15 @@ class WatchPartyViewModel : ViewModel() {
                     expiresAtMs = result.expiresAtMs
                 )
                 startPolling(result.partyId)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
-                val isTunnel = e.message?.contains("tunnel", ignoreCase = true) == true ||
-                    e.message?.contains("refused", ignoreCase = true) == true ||
-                    e.message?.contains("connect", ignoreCase = true) == true
-                if (isTunnel) {
-                    _uiState.value = s.copy(
-                        loading = false,
-                        error = "Public tunnel unavailable — connect via Tailscale or LAN first."
-                    )
+                val errorType = if (isTunnelOrNetworkError(e)) {
+                    WatchPartyErrorType.TUNNEL_UNAVAILABLE
                 } else {
-                    _uiState.value = s.copy(loading = false, error = e.message ?: "Failed to create room")
+                    WatchPartyErrorType.SERVER_ERROR
                 }
+                _uiState.value = s.copy(loading = false, error = errorType)
             }
         }
     }
@@ -146,18 +156,51 @@ class WatchPartyViewModel : ViewModel() {
                 delay(5_000)
                 val active = _uiState.value as? WatchPartyUiState.RoomActive ?: break
                 if (active.endConfirmVisible) continue
-                try {
-                    val status = WatchPartyRepository.getStatus(partyId)
-                    _uiState.value = active.copy(
-                        viewerCount = status.viewerCount,
-                        tunnelUnavailable = false
-                    )
-                } catch (_: Exception) {
-                    _uiState.value = active.copy(tunnelUnavailable = true)
-                }
+                pollOnce(partyId)
             }
         }
     }
+
+    fun retryStatus() {
+        val active = _uiState.value as? WatchPartyUiState.RoomActive ?: return
+        viewModelScope.launch {
+            pollOnce(active.partyId)
+        }
+    }
+
+    private suspend fun pollOnce(partyId: String) {
+        val active = _uiState.value as? WatchPartyUiState.RoomActive ?: return
+        try {
+            val status = repo.getStatus(partyId)
+            val current = _uiState.value as? WatchPartyUiState.RoomActive ?: return
+            _uiState.value = current.copy(
+                viewerCount = status.viewerCount,
+                tunnelUnavailable = false
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: HttpStatusException) {
+            if (e.code == 404) {
+                // Party expired or ended on the server
+                pollJob?.cancel()
+                _uiState.value = WatchPartyUiState.Idle
+            } else {
+                val current = _uiState.value as? WatchPartyUiState.RoomActive ?: return
+                _uiState.value = current.copy(tunnelUnavailable = true)
+            }
+        } catch (_: Exception) {
+            val current = _uiState.value as? WatchPartyUiState.RoomActive ?: return
+            _uiState.value = current.copy(tunnelUnavailable = true)
+        }
+    }
+
+    private fun isTunnelOrNetworkError(e: Exception): Boolean =
+        e is ConnectException ||
+            e is UnknownHostException ||
+            e is SocketTimeoutException ||
+            e.message?.contains("tunnel", ignoreCase = true) == true ||
+            e.message?.contains("refused", ignoreCase = true) == true ||
+            e.message?.contains("connect", ignoreCase = true) == true
 
     // ── End confirm ───────────────────────────────────────────────────────────
 
@@ -177,7 +220,7 @@ class WatchPartyViewModel : ViewModel() {
         val active = _uiState.value as? WatchPartyUiState.RoomActive ?: return
         pollJob?.cancel()
         viewModelScope.launch {
-            try { WatchPartyRepository.endRoom(active.partyId) } catch (_: Exception) {}
+            try { repo.endRoom(active.partyId) } catch (_: Exception) {}
             _uiState.value = WatchPartyUiState.Idle
         }
     }

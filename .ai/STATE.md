@@ -1,9 +1,9 @@
 # STATE (update after every task, keep < 40 lines)
-Updated: 2026-11-21
-Phase: Phase A1 — Client ConnectionState flow, Tailscale onboarding, connection badge
+Updated: 2026-11-27
+Phase: Phase A4 — Polish (first-run flow, offline states, a11y, diagnostics export)
 IN PROGRESS: none
-Last done: feat(client): Phase A1 - ConnectionState flow, Tailscale onboarding, connection badge (0ff8f50)
-Next: Phase A2 (pending user instructions)
+Last done: feat(client): Phase A4 - polish, first-run flow, offline states, a11y, diagnostics export
+Next: Phase A5 (pending user instructions)
 Blockers: S3 outcome requires 24h manual device test — fill spikes/background-survival/README.md after test
 Notes (<=10 lines, only what a fresh session must know):
 - Repo root: remote-movie-pc-downloader/ (server app, Kotlin/Android)

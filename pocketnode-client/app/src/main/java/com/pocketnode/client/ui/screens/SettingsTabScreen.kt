@@ -567,6 +567,61 @@ private fun AppSettingsSection(
             Text("RESET TOKEN", color = TacticalRed, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
     }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    // Export diagnostics (A4)
+    val diagContext = LocalContext.current
+    val diagScope = rememberCoroutineScope()
+    val buildingMsg = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.diag_toast_building)
+    val shareTitle = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.diag_share_title)
+    val errorMsg = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.diag_toast_error)
+    Button(
+        onClick = {
+            onToast(buildingMsg)
+            diagScope.launch {
+                try {
+                    val file = com.pocketnode.client.data.DiagnosticsExporter.buildReport(diagContext)
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        diagContext,
+                        "${diagContext.packageName}.provider",
+                        file
+                    )
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    diagContext.startActivity(
+                        android.content.Intent.createChooser(intent, shareTitle)
+                    )
+                } catch (_: Exception) {
+                    onToast(errorMsg)
+                }
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = ObsidianSurface),
+        shape = RoundedCornerShape(8.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Icon(
+            Icons.Default.BugReport,
+            contentDescription = androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.diag_icon_desc),
+            tint = TextSecondary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            androidx.compose.ui.res.stringResource(com.pocketnode.client.R.string.diag_btn_export).uppercase(),
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
+    }
 }
 
 @Composable

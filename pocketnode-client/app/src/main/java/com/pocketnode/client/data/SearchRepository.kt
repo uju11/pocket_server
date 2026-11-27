@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -32,6 +33,8 @@ data class SearchResponseDto(
     @SerializedName("slowSources")     val slowSources: List<String> = emptyList()
 )
 
+class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
 // ── Repository ────────────────────────────────────────────────────────────────
 
 object SearchRepository {
@@ -45,7 +48,7 @@ object SearchRepository {
 
     /**
      * Calls GET /api/search on the host. Returns [SearchResponseDto].
-     * Throws on network failure so the ViewModel can distinguish errors.
+     * Throws on HTTP error or network failure so the ViewModel can display a retry state.
      */
     suspend fun search(
         baseUrl: String,
@@ -66,8 +69,10 @@ object SearchRepository {
         conn.readTimeout    = 12_000
         conn.setRequestProperty("Accept", "application/json")
         try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw HttpStatusException(code)
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val dto  = gson.fromJson(body, SearchResponseDto::class.java)
+            val dto  = gson.fromJson(body, SearchResponseDto::class.java) ?: SearchResponseDto()
             cache[cacheKey] = dto
             dto
         } finally {
@@ -94,6 +99,8 @@ object SearchRepository {
         conn.readTimeout    = 8_000
         try {
             conn.outputStream.use { it.write(body) }
+            val code = conn.responseCode
+            if (code !in 200..299) throw HttpStatusException(code)
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
